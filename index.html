@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111827"><link rel="manifest" href="/manifest.webmanifest">
+<title>Vexa AI Assistant</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,Arial}*{box-sizing:border-box}
+body{margin:0;background:#0b1020;color:#eef2ff;min-height:100vh}
+header{padding:16px 18px;border-bottom:1px solid #273149;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:12px}.orb{width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#7c3aed,#06b6d4);display:grid;place-items:center;font-weight:900}
+h1{font-size:18px;margin:0}.sub{font-size:12px;color:#9ca3af;margin-top:3px}
+button,.upload{border:1px solid #39445e;background:#1a2440;color:#fff;padding:10px 13px;border-radius:12px;cursor:pointer}
+main{max-width:900px;margin:auto;padding:18px;display:flex;flex-direction:column;min-height:calc(100vh - 75px)}
+#chat{flex:1;display:flex;flex-direction:column;gap:12px;padding:12px 0 20px}
+.msg{padding:13px 15px;border-radius:16px;max-width:88%;line-height:1.55;white-space:pre-wrap}
+.user{align-self:flex-end;background:#3730a3}.assistant{align-self:flex-start;background:#17223a;border:1px solid #293650}
+.controls{position:sticky;bottom:0;background:#0b1020;padding:12px 0 8px;border-top:1px solid #273149}
+.composer{display:flex;gap:8px}.composer textarea{flex:1;resize:vertical;min-height:48px;max-height:140px;border:1px solid #39445e;border-radius:13px;background:#111a2e;color:white;padding:13px;font:inherit}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}.hint{font-size:12px;color:#9ca3af;margin-top:8px}
+#status{font-size:12px;color:#a5b4fc}
+@media(max-width:560px){main{padding:12px}.msg{max-width:96%}header{padding:12px}}
+</style></head>
+<body>
+<header><div class="brand"><div class="orb">V</div><div><h1>Vexa AI Assistant</h1><div class="sub">Your personal AI workspace</div></div></div><span id="status">Connecting…</span></header>
+<main><section id="chat"><div class="msg assistant">السلام علیکم! میں Vexa ہوں۔ آپ مجھ سے اردو یا English میں بات کر سکتے ہیں۔ نیچے پیغام لکھیں، مائیک سے بولیں، یا اپنی فائلیں شامل کریں۔</div></section>
+<div class="controls"><div class="composer"><textarea id="input" placeholder="Vexa سے کچھ پوچھیں…"></textarea><button id="send">Send</button></div>
+<div class="tools"><button id="mic">🎙 Speak</button><button id="stop">■ Stop voice</button><label class="upload">＋ Add your sources<input id="files" type="file" multiple hidden accept=".txt,.md,.csv,.json,.pdf,.docx,.py,.js,.html,.css"></label><button id="clear">Clear chat</button></div>
+<div class="hint">Voice recognition depends on browser/device support. Uploaded files are stored on your server. Keep private data secure.</div></div></main>
+<script>
+const chat=document.querySelector('#chat'), input=document.querySelector('#input');
+let history=[];
+function add(role,text){const d=document.createElement('div');d.className='msg '+role;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight}
+async function send(){const message=input.value.trim();if(!message)return;add('user',message);input.value='';const prior=history.slice();history.push({role:'user',content:message});const wait=document.createElement('div');wait.className='msg assistant';wait.textContent='Vexa is thinking…';chat.appendChild(wait);
+try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history:prior})});const data=await r.json();if(!r.ok)throw new Error(data.detail||'Request failed');wait.textContent=data.reply;history.push({role:'assistant',content:data.reply});if(window.speechSynthesis&&document.body.dataset.speak==='yes')speak(data.reply)}catch(e){wait.textContent='مسئلہ: '+e.message}chat.scrollTop=chat.scrollHeight}
+document.querySelector('#send').onclick=send;input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
+function speak(t){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}
+document.querySelector('#stop').onclick=()=>speechSynthesis?.cancel();
+document.querySelector('#mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){add('assistant','اس براؤزر میں voice recognition دستیاب نہیں۔ Android پر Chrome آزمائیں۔');return}
+const rec=new SR();rec.lang='ur-PK';rec.interimResults=false;rec.onresult=e=>{input.value=e.results[0][0].transcript;send()};rec.onerror=()=>add('assistant','مائیکروفون کی اجازت یا voice recognition میں مسئلہ ہے۔');rec.start()};
+document.querySelector('#files').onchange=async e=>{const fd=new FormData();for(const f of e.target.files)fd.append('files',f);try{const r=await fetch('/api/upload',{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw new Error(d.detail);add('assistant','Sources شامل ہو گئے: '+d.uploaded.join(', '))}catch(err){add('assistant','Upload error: '+err.message)}e.target.value=''};
+document.querySelector('#clear').onclick=()=>{chat.innerHTML='';history=[];add('assistant','نئی گفتگو شروع ہو گئی۔')};
+fetch('/api/status').then(r=>r.json()).then(s=>document.querySelector('#status').textContent=s.api_configured?'AI connected · '+s.knowledge_files+' sources':'API key required').catch(()=>document.querySelector('#status').textContent='Offline');
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/static/sw.js'));
+</script></body></html>
